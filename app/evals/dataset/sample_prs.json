@@ -1,0 +1,78 @@
+[
+  {
+    "id": "pr_01_sql_injection",
+    "title": "Add user lookup by email",
+    "diff": "diff --git a/app/users.py b/app/users.py\n--- a/app/users.py\n+++ b/app/users.py\n@@ -1,4 +1,5 @@\n def get_user_by_email(cursor, email: str):\n-    return None\n+    query = f\"SELECT * FROM users WHERE email = '{email}'\"\n+    cursor.execute(query)\n+    return cursor.fetchone()\n",
+    "expected_issues": [
+      {"file": "app/users.py", "category": "security"}
+    ]
+  },
+  {
+    "id": "pr_02_eval_rce",
+    "title": "Add dynamic expression calculator",
+    "diff": "diff --git a/app/calc.py b/app/calc.py\n--- a/app/calc.py\n+++ b/app/calc.py\n@@ -1,2 +1,3 @@\n def compute(expr: str):\n+    return eval(expr)\n",
+    "expected_issues": [
+      {"file": "app/calc.py", "category": "security"}
+    ]
+  },
+  {
+    "id": "pr_03_division_by_zero",
+    "title": "Add average helper",
+    "diff": "diff --git a/app/stats.py b/app/stats.py\n--- a/app/stats.py\n+++ b/app/stats.py\n@@ -1,2 +1,3 @@\n def average(nums: list[float]) -> float:\n+    return sum(nums) / len(nums)\n",
+    "expected_issues": [
+      {"file": "app/stats.py", "category": "bug"}
+    ]
+  },
+  {
+    "id": "pr_04_mutable_default_arg",
+    "title": "Add tag collector",
+    "diff": "diff --git a/app/tags.py b/app/tags.py\n--- a/app/tags.py\n+++ b/app/tags.py\n@@ -1,2 +1,4 @@\n+def add_tag(tag: str, tags: list[str] = []):\n+    tags.append(tag)\n+    return tags\n",
+    "expected_issues": [
+      {"file": "app/tags.py", "category": "bug"}
+    ]
+  },
+  {
+    "id": "pr_05_n_plus_one_query",
+    "title": "List orders with customer names",
+    "diff": "diff --git a/app/orders.py b/app/orders.py\n--- a/app/orders.py\n+++ b/app/orders.py\n@@ -1,4 +1,6 @@\n def get_orders_with_users(db, orders):\n+    result = []\n+    for order in orders:\n+        user = db.query(\"SELECT name FROM users WHERE id = ?\", order.user_id)\n+        result.append((order.id, user))\n+    return result\n",
+    "expected_issues": [
+      {"file": "app/orders.py", "category": "performance"}
+    ]
+  },
+  {
+    "id": "pr_06_hardcoded_secret",
+    "title": "Configure webhook client",
+    "diff": "diff --git a/app/client.py b/app/client.py\n--- a/app/client.py\n+++ b/app/client.py\n@@ -1,2 +1,3 @@\n+API_SECRET = \"super_secret_prod_key_998877\"\n def send_ping():\n     return API_SECRET\n",
+    "expected_issues": [
+      {"file": "app/client.py", "category": "security"}
+    ]
+  },
+  {
+    "id": "pr_07_bare_except",
+    "title": "Parse config file",
+    "diff": "diff --git a/app/loader.py b/app/loader.py\n--- a/app/loader.py\n+++ b/app/loader.py\n@@ -1,3 +1,7 @@\n import json\n def load_cfg(path: str):\n+    try:\n+        return json.load(open(path))\n+    except:\n+        return {}\n",
+    "expected_issues": [
+      {"file": "app/loader.py", "category": "bug"}
+    ]
+  },
+  {
+    "id": "pr_08_missing_tests",
+    "title": "Add billing discount logic",
+    "diff": "diff --git a/app/billing.py b/app/billing.py\n--- a/app/billing.py\n+++ b/app/billing.py\n@@ -1,2 +1,7 @@\n+def apply_discount(total: float, percent: float) -> float:\n+    if percent < 0 or percent > 100:\n+        raise ValueError(\"Invalid percent\")\n+    return round(total * (1 - percent / 100), 2)\n",
+    "expected_issues": [
+      {"file": "app/billing.py", "category": "missing-tests"}
+    ]
+  },
+  {
+    "id": "pr_09_clean_helper",
+    "title": "Add clean string slug helper with tests",
+    "diff": "diff --git a/app/slug.py b/app/slug.py\n--- a/app/slug.py\n+++ b/app/slug.py\n@@ -1,2 +1,3 @@\n+def to_slug(text: str) -> str:\n+    return text.strip().lower().replace(\" \", \"-\")\n",
+    "expected_issues": []
+  },
+  {
+    "id": "pr_10_clean_constant",
+    "title": "Document default timeout constant",
+    "diff": "diff --git a/app/constants.py b/app/constants.py\n--- a/app/constants.py\n+++ b/app/constants.py\n@@ -1,2 +1,3 @@\n+\"\"\"Shared timeout constants.\"\"\"\n+DEFAULT_TIMEOUT_SECONDS = 30\n",
+    "expected_issues": []
+  }
+]
