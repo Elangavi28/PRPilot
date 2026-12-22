@@ -15,8 +15,9 @@ PRPilot **never** merges, closes, or pushes code by itself.
 
 ## Demo
 
-![PRPilot Demo Placeholder](docs/demo-placeholder.gif)
-*(Placeholder: replace with a screen recording of a PR webhook creating a pending draft and approving it in the Streamlit dashboard.)*
+![PRPilot Demo](docs/demo.gif)
+
+[Watch Full Demo Video (MP4)](docs/demo.mp4)
 
 ---
 
