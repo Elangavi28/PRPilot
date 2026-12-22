@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.agents.pr_planner import run_with_retries
 from app.agents.state import AgentState
 from app.config import get_settings
-from app.guardrails.policies import redact_secrets, sanitize_untrusted_text
+from app.guardrails.policies import redact_exception, redact_secrets, sanitize_untrusted_text
 from app.tools.github_tools import GitHubTools
 
 logger = logging.getLogger(__name__)
@@ -60,9 +60,12 @@ def triage_issue(
     model_name = model or settings.gemini_model
 
     open_issues_text = "\n".join(
-        f"- #{item['number']}: {item['title']}" for item in open_issues[:30]
+        f"- #{item['number']}: "
+        f"{sanitize_untrusted_text(redact_secrets(str(item.get('title', ''))))}"
+        for item in open_issues[:30]
     ) or "(none)"
-    labels_text = ", ".join(available_labels) if available_labels else "(none)"
+    safe_labels = [sanitize_untrusted_text(redact_secrets(lbl)) for lbl in available_labels]
+    labels_text = ", ".join(safe_labels) if safe_labels else "(none)"
 
     safe_title = sanitize_untrusted_text(redact_secrets(title))
     safe_body = sanitize_untrusted_text(redact_secrets(body))
@@ -133,8 +136,9 @@ def issue_triager_node(state: AgentState) -> dict[str, Any]:
             "errors": errors,
         }
     except Exception as exc:
-        logger.exception("issue_triager failed for %s#%s: %s", repo, issue_number, exc)
-        errors.append(f"issue_triager failed: {exc}")
+        safe_err = redact_exception(exc)
+        logger.exception("issue_triager failed for %s#%s: %s", repo, issue_number, safe_err)
+        errors.append(f"issue_triager failed: {safe_err}")
         return {
             "labels": [],
             "priority": "P2",

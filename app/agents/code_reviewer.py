@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.agents.pr_planner import run_with_retries
 from app.agents.state import AgentState
 from app.config import get_settings
-from app.guardrails.policies import redact_secrets, sanitize_untrusted_text
+from app.guardrails.policies import redact_exception, redact_secrets, sanitize_untrusted_text
 from app.observability.tracing import trace_node
 
 logger = logging.getLogger(__name__)
@@ -68,7 +68,8 @@ def _build_chunk_prompt(
 
     guidelines_block = ""
     if guidelines:
-        joined = "\n\n".join(guidelines)
+        safe_guidelines = [sanitize_untrusted_text(redact_secrets(g)) for g in guidelines]
+        joined = "\n\n".join(safe_guidelines)
         guidelines_block = f"<repo_guidelines>\n{joined}\n</repo_guidelines>\n\n"
 
     return (
@@ -202,8 +203,9 @@ def code_reviewer_node(state: AgentState) -> dict[str, Any]:
                 "errors": errors,
             }
         except Exception as exc:
-            logger.exception("code_reviewer_node failed: %s", exc)
-            errors.append(f"code_reviewer failed: {exc}")
+            safe_err = redact_exception(exc)
+            logger.exception("code_reviewer_node failed: %s", safe_err)
+            errors.append(f"code_reviewer failed: {safe_err}")
             return {
                 "findings": [],
                 "summary": "Code review could not be completed automatically.",

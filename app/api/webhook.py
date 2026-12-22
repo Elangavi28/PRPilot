@@ -14,6 +14,7 @@ from app.agents.state import AgentState
 from app.config import Settings, get_settings
 from app.db.models import Draft, DraftStatus, Run
 from app.db.session import get_db, get_session_factory
+from app.guardrails.policies import redact_exception, redact_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,7 @@ def run_workflow_task(
 
         errors = final_state.get("errors") or []
         if errors:
-            run.error_message = "; ".join(errors)
+            run.error_message = "; ".join(redact_secrets(str(err)) for err in errors)
         run.status = "awaiting_approval" if "human_approval" in next_nodes else "completed"
         db.commit()
         logger.info(
@@ -80,12 +81,13 @@ def run_workflow_task(
             next_nodes,
         )
     except Exception as exc:
-        logger.exception("Workflow task failed for Run %d: %s", run_id, exc)
+        safe_err = redact_exception(exc)
+        logger.exception("Workflow task failed for Run %d: %s", run_id, safe_err)
         db.rollback()
         run = db.get(Run, run_id)
         if run is not None:
             run.status = "failed"
-            run.error_message = str(exc)
+            run.error_message = safe_err
             db.commit()
     finally:
         db.close()

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Draft, DraftStatus, Feedback, Run
 from app.db.session import get_db
+from app.guardrails.policies import redact_exception, redact_secrets
 from app.tools.github_tools import GitHubTools
 
 logger = logging.getLogger(__name__)
@@ -151,10 +152,11 @@ def get_draft_diff(draft_id: int, db: Session = Depends(get_db)) -> dict[str, st
         return {"diff": ""}
     try:
         gh = GitHubTools(allow_writes=False)
-        return {"diff": gh.get_pr_diff(run.repo, run.item_number)}
+        return {"diff": redact_secrets(gh.get_pr_diff(run.repo, run.item_number))}
     except Exception as exc:
-        logger.warning("Could not fetch diff for draft %d: %s", draft_id, exc)
-        return {"diff": f"(Unable to fetch diff from GitHub: {exc})"}
+        safe_err = redact_exception(exc)
+        logger.warning("Could not fetch diff for draft %d: %s", draft_id, safe_err)
+        return {"diff": f"(Unable to fetch diff from GitHub: {safe_err})"}
 
 
 @router.post("/{draft_id}/approve")

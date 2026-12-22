@@ -9,6 +9,7 @@ from app.guardrails.policies import (
     DiffTooLargeError,
     RateLimitExceededError,
     check_diff_size,
+    redact_exception,
     redact_secrets,
     repo_rate_limiter,
 )
@@ -59,7 +60,8 @@ def pr_planner_node(state: AgentState) -> dict[str, Any]:
             guidelines: list[str] = []
             contributing = gh.get_file_content(repo, "CONTRIBUTING.md")
             if contributing:
-                guidelines_store.index_text(repo, contributing)
+                safe_contributing = redact_secrets(contributing)
+                guidelines_store.index_text(repo, safe_contributing)
                 guidelines = guidelines_store.query(repo, safe_diff[:1000], top_k=3)
 
             return {
@@ -69,12 +71,14 @@ def pr_planner_node(state: AgentState) -> dict[str, Any]:
                 "errors": errors,
             }
         except (DiffTooLargeError, RateLimitExceededError) as exc:
-            logger.warning("Guardrail blocked %s#%s: %s", repo, pr_number, exc)
-            errors.append(str(exc))
+            safe_err = redact_exception(exc)
+            logger.warning("Guardrail blocked %s#%s: %s", repo, pr_number, safe_err)
+            errors.append(safe_err)
             return {"diff_chunks": [], "planned_checks": [], "guidelines": [], "errors": errors}
         except Exception as exc:
-            logger.exception("pr_planner failed for %s#%s: %s", repo, pr_number, exc)
-            errors.append(f"pr_planner failed: {exc}")
+            safe_err = redact_exception(exc)
+            logger.exception("pr_planner failed for %s#%s: %s", repo, pr_number, safe_err)
+            errors.append(f"pr_planner failed: {safe_err}")
             return {
                 "diff_chunks": [],
                 "planned_checks": list(ALL_CHECKS),

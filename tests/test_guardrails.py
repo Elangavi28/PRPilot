@@ -156,3 +156,119 @@ def test_guidelines_rag_indexes_and_retrieves_relevant_chunks() -> None:
     results = store.query("octocat/hello-world", "pytest unit tests for endpoint", top_k=2)
     assert len(results) >= 1
     assert any("pytest" in chunk.lower() for chunk in results)
+
+
+def test_redact_secrets_covers_db_urls_pem_env_json_and_tokens() -> None:
+    raw = (
+        "DATABASE_URL=postgresql://admin:s3cr3tP4ss@db.internal:5432/prod\n"
+        "REDIS_URL=redis://:redis_secret_pw@cache.internal:6379/0\n"
+        "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1234567890\n"
+        "-----END RSA PRIVATE KEY-----\n"
+        "+DB_PASSWORD=unquoted_env_secret_99\n"
+        '{"client_secret": "json_secret_value_123", "private_key": "json_pk_456"}\n'
+        "AWS_TEMP=ASIAIOSFODNN7EXAMPLE\n"
+        "SLACK=xoxb-1234567890-abcdef123456\n"
+        "STRIPE=sk_live_51AbCdEfGhIjKlMnOpQr\n"
+        "PYPI=pypi-AgEIcHlwaS5vcmcCJDEyMzQ1Njc4OTA\n"
+        "NPM=npm_1234567890abcdefghij1234567890\n"
+        "JWT=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.signature_part_xyz\n"
+    )
+    redacted = redact_secrets(raw)
+
+    for secret in (
+        "s3cr3tP4ss",
+        "redis_secret_pw",
+        "MIIEowIBAAKCAQEA1234567890",
+        "unquoted_env_secret_99",
+        "json_secret_value_123",
+        "json_pk_456",
+        "ASIAIOSFODNN7EXAMPLE",
+        "xoxb-1234567890-abcdef123456",
+        "sk_live_51AbCdEfGhIjKlMnOpQr",
+        "pypi-AgEIcHlwaS5vcmcCJDEyMzQ1Njc4OTA",
+        "npm_1234567890abcdefghij1234567890",
+        "signature_part_xyz",
+    ):
+        assert secret not in redacted
+
+
+def test_redact_secrets_preserves_normal_code_and_placeholders() -> None:
+    normal_code = (
+        "def get_password_hash(user_id: int) -> str:\n"
+        '    password = os.getenv("DB_PASS")\n'
+        "    url = 'https://github.com/octocat/hello-world'\n"
+        "    DB_PASSWORD=${DB_PASSWORD}\n"
+        "    API_KEY=your_api_key_here\n"
+        "    SECRET=None\n"
+    )
+    assert redact_secrets(normal_code) == normal_code
+
+
+def test_llm_input_paths_mask_open_issues_and_guidelines() -> None:
+    from app.agents.code_reviewer import _build_chunk_prompt
+    from app.agents.issue_triager import IssueTriageResult, triage_issue
+
+    prompt = _build_chunk_prompt(
+        "diff --git a/a.py b/a.py\n+x = 1",
+        guidelines=["Use token ghp_1234567890abcdefghij1234567890 for CI"],
+    )
+    assert "ghp_1234567890abcdefghij1234567890" not in prompt
+    assert "[REDACTED_GITHUB_TOKEN]" in prompt
+
+    mock_triage = IssueTriageResult(
+        suggested_labels=["bug"],
+        priority="P2",
+        possible_duplicates=[],
+        rationale="ok",
+    )
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = SimpleNamespace(
+        parsed=mock_triage, text=None
+    )
+
+    triage_issue(
+        title="New issue",
+        body="Body",
+        available_labels=["bug"],
+        open_issues=[{"number": 1, "title": "Leak postgresql://u:myPass123@host/db"}],
+        client=mock_client,
+        model="gemini-3.5-flash-lite",
+    )
+    sent_contents = mock_client.models.generate_content.call_args.kwargs["contents"]
+    assert "myPass123" not in sent_contents
+    assert "[REDACTED]" in sent_contents
+
+
+def test_secret_redacting_log_filter_scrubs_messages_and_tracebacks(caplog) -> None:
+    import logging
+
+    from app.guardrails.policies import SecretRedactingFilter
+
+    test_logger = logging.getLogger("prpilot.test_redaction")
+    redactor = SecretRedactingFilter()
+    test_logger.addFilter(redactor)
+    try:
+        try:
+            raise RuntimeError("Failed connecting to postgresql://user:topSecret99@host/db")
+        except RuntimeError:
+            test_logger.exception("Error with token %s", "ghp_1234567890abcdefghij1234567890")
+    finally:
+        test_logger.removeFilter(redactor)
+
+    assert "topSecret99" not in caplog.text
+    assert "ghp_1234567890abcdefghij1234567890" not in caplog.text
+    assert "[REDACTED]" in caplog.text
+
+
+def test_draft_diff_endpoint_redacts_secrets(client, db_session) -> None:
+    from tests.test_drafts import _seed_draft
+
+    draft = _seed_draft(db_session, draft_type="pr_review")
+    raw_diff = "diff --git a/.env b/.env\n+DATABASE_URL=postgresql://u:secretDbPw@host/db\n"
+
+    with patch("app.api.drafts.GitHubTools.get_pr_diff", return_value=raw_diff):
+        resp = client.get(f"/drafts/{draft.id}/diff")
+
+    assert resp.status_code == 200
+    assert "secretDbPw" not in resp.json()["diff"]
+    assert "[REDACTED]" in resp.json()["diff"]
