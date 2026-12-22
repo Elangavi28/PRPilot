@@ -112,6 +112,7 @@ def test_webhook_pr_opened_creates_pending_draft(
 
     with (
         patch("app.tools.github_tools.GitHubTools.get_pr_diff", return_value=sample_diff),
+        patch("app.tools.github_tools.GitHubTools.get_file_content", return_value=None),
         patch("app.agents.code_reviewer.review_diff_chunks", return_value=mock_review),
     ):
         response = client.post(

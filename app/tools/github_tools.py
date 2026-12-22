@@ -12,7 +12,7 @@ import os
 from typing import Any
 
 import httpx
-from github import Auth, Github
+from github import Auth, Github, GithubRetry
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -55,7 +55,11 @@ class GitHubTools:
     def _get_pygithub(self) -> Github:
         if self._gh_client is None:
             auth = Auth.Token(self.token) if self.token else None
-            self._gh_client = Github(auth=auth)
+            self._gh_client = Github(
+                auth=auth,
+                timeout=15,
+                retry=GithubRetry(total=2, max_rate_limit_wait=5.0),
+            )
         return self._gh_client
 
     @staticmethod

@@ -56,6 +56,7 @@ def test_pr_flow_stops_at_human_approval_and_resumes() -> None:
 
     with (
         patch("app.tools.github_tools.GitHubTools.get_pr_diff", return_value=sample_diff),
+        patch("app.tools.github_tools.GitHubTools.get_file_content", return_value=None),
         patch("app.agents.code_reviewer.review_diff_chunks", return_value=mock_review),
     ):
         state, next_nodes = run_workflow_until_approval(
