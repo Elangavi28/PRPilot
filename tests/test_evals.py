@@ -99,3 +99,16 @@ def test_draft_metrics_reports_approval_and_edit_rates(
     assert data["approval_rate"] == 0.6667
     # 1 edited / 2 approved = 0.5
     assert data["edit_rate"] == 0.5
+
+
+def test_dry_run_reviewer_achieves_high_precision_and_recall() -> None:
+    from app.evals.run_evals import _dry_run_reviewer
+
+    dataset = load_dataset()
+    rows = evaluate_dataset(dataset, reviewer_fn=_dry_run_reviewer)
+    total_tp = sum(r.true_positives for r in rows)
+    total_fp = sum(r.false_positives for r in rows)
+    total_exp = sum(r.expected_count for r in rows)
+
+    assert total_fp == 0
+    assert total_tp == total_exp

@@ -11,10 +11,11 @@ ALLOWED_GITHUB_ACTIONS = frozenset({"comment", "label"})
 DEFAULT_MAX_DIFF_CHARS = 120_000
 
 _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    # Private key / PEM blocks
+    # Private key / PEM & PGP blocks
     (
         re.compile(
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?"
+            r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
         ),
         "[REDACTED_PRIVATE_KEY]",
     ),
@@ -42,8 +43,9 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
         "[REDACTED_JWT]",
     ),
-    # Bearer tokens
+    # Bearer and Basic auth headers
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._-]{12,}", re.IGNORECASE), r"\1[REDACTED_TOKEN]"),
+    (re.compile(r"(Basic\s+)[A-Za-z0-9+/=]{12,}", re.IGNORECASE), r"\1[REDACTED_TOKEN]"),
     # JSON key-value secrets (e.g. "client_secret": "value")
     (
         re.compile(
@@ -57,7 +59,7 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (
         re.compile(
             r"""((?:\w*_)?(?:password|passwd|pass|secret|api_key|apikey|access_token|"""
-            r"""auth_token|private_key|client_secret)\s*[:=]\s*["'])([^"'\n]{4,})(["'])""",
+            r"""auth_token|private_key|client_secret|token)\s*[:=]\s*["'])([^"'\n]{4,})(["'])""",
             re.IGNORECASE,
         ),
         r"\1[REDACTED]\3",
@@ -66,7 +68,7 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 
 _UNQUOTED_ASSIGN_RE = re.compile(
     r"^([ \t]*[+-]?[ \t]*(?:\w*_)?(?:password|passwd|pass|secret|api_key|apikey|"
-    r"access_token|auth_token|private_key|client_secret)[ \t]*[:=][ \t]*)"
+    r"access_token|auth_token|private_key|client_secret|token)[ \t]*[:=][ \t]*)"
     r"([^\s\"'\n#]{6,})",
     re.IGNORECASE | re.MULTILINE,
 )

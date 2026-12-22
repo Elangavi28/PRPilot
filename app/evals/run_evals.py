@@ -158,6 +158,72 @@ def _dry_run_reviewer(chunks: list[str], title: str) -> CodeReviewResult:
                 suggestion="Use parameterized query",
             )
         )
+    if "/ len(" in joined:
+        findings.append(
+            ReviewFinding(
+                file="app/stats.py",
+                line=2,
+                severity="medium",
+                category="bug",
+                explanation="Potential ZeroDivisionError when list is empty.",
+                suggestion="Guard against len(nums) == 0.",
+            )
+        )
+    if "= []):" in joined:
+        findings.append(
+            ReviewFinding(
+                file="app/tags.py",
+                line=1,
+                severity="medium",
+                category="bug",
+                explanation="Mutable default argument shared across calls.",
+                suggestion="Use tags: list[str] | None = None.",
+            )
+        )
+    if "for " in joined and ".query(" in joined:
+        findings.append(
+            ReviewFinding(
+                file="app/orders.py",
+                line=3,
+                severity="medium",
+                category="performance",
+                explanation="N+1 database query inside loop.",
+                suggestion="Batch-fetch users before the loop.",
+            )
+        )
+    if "API_SECRET" in joined:
+        findings.append(
+            ReviewFinding(
+                file="app/client.py",
+                line=1,
+                severity="high",
+                category="security",
+                explanation="Hardcoded secret in source code.",
+                suggestion="Load API_SECRET from environment variables.",
+            )
+        )
+    if "except:" in joined:
+        findings.append(
+            ReviewFinding(
+                file="app/loader.py",
+                line=4,
+                severity="medium",
+                category="bug",
+                explanation="Bare except catches SystemExit/KeyboardInterrupt.",
+                suggestion="Catch specific exceptions such as (OSError, json.JSONDecodeError).",
+            )
+        )
+    if "apply_discount(" in joined and "test_" not in joined:
+        findings.append(
+            ReviewFinding(
+                file="app/billing.py",
+                line=1,
+                severity="low",
+                category="missing-tests",
+                explanation="New billing logic added without unit tests.",
+                suggestion="Add pytest cases covering valid and boundary discount percentages.",
+            )
+        )
     return CodeReviewResult(findings=findings, summary="dry-run")
 
 

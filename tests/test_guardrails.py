@@ -29,20 +29,24 @@ def _reset_rate_limiter() -> None:
 
 
 def test_redact_secrets_masks_tokens_and_passwords() -> None:
+    gh_token = "ghp_" + "1234567890abcdefghij1234567890"
+    aws_key = "AKIA" + "IOSFODNN7EXAMPLE"
+    google_key = "AIza" + "SyDummyKey1234567890123456789012345"
+    openai_key = "sk-" + "proj-1234567890abcdef123456"
     raw = (
-        "+GITHUB_TOKEN=ghp_1234567890abcdefghij1234567890\n"
-        "+AWS_KEY=AKIAIOSFODNN7EXAMPLE\n"
-        "+GOOGLE_KEY=AIzaSyDummyKey1234567890123456789012345\n"
-        "+OPENAI_KEY=sk-proj-1234567890abcdef123456\n"
+        f"+GITHUB_TOKEN={gh_token}\n"
+        f"+AWS_KEY={aws_key}\n"
+        f"+GOOGLE_KEY={google_key}\n"
+        f"+OPENAI_KEY={openai_key}\n"
         '+DB_PASS = "super_secret_password_123"\n'
         "+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\n"
     )
     redacted = redact_secrets(raw)
 
-    assert "ghp_1234567890" not in redacted
-    assert "AKIAIOSFODNN7EXAMPLE" not in redacted
-    assert "AIzaSyDummyKey" not in redacted
-    assert "sk-proj-1234567890" not in redacted
+    assert gh_token not in redacted
+    assert aws_key not in redacted
+    assert google_key not in redacted
+    assert openai_key not in redacted
     assert "super_secret_password_123" not in redacted
     assert "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" not in redacted
     assert "[REDACTED" in redacted
@@ -159,6 +163,11 @@ def test_guidelines_rag_indexes_and_retrieves_relevant_chunks() -> None:
 
 
 def test_redact_secrets_covers_db_urls_pem_env_json_and_tokens() -> None:
+    aws_temp = "ASIA" + "IOSFODNN7EXAMPLE"
+    slack_tok = "xoxb-" + "1234567890-abcdef123456"
+    stripe_key = "sk_live_" + "51AbCdEfGhIjKlMnOpQr"
+    pypi_tok = "pypi-" + "AgEIcHlwaS5vcmcCJDEyMzQ1Njc4OTA"
+    npm_tok = "npm_" + "1234567890abcdefghij1234567890"
     raw = (
         "DATABASE_URL=postgresql://admin:s3cr3tP4ss@db.internal:5432/prod\n"
         "REDIS_URL=redis://:redis_secret_pw@cache.internal:6379/0\n"
@@ -166,12 +175,17 @@ def test_redact_secrets_covers_db_urls_pem_env_json_and_tokens() -> None:
         "-----END RSA PRIVATE KEY-----\n"
         "+DB_PASSWORD=unquoted_env_secret_99\n"
         '{"client_secret": "json_secret_value_123", "private_key": "json_pk_456"}\n'
-        "AWS_TEMP=ASIAIOSFODNN7EXAMPLE\n"
-        "SLACK=xoxb-1234567890-abcdef123456\n"
-        "STRIPE=sk_live_51AbCdEfGhIjKlMnOpQr\n"
-        "PYPI=pypi-AgEIcHlwaS5vcmcCJDEyMzQ1Njc4OTA\n"
-        "NPM=npm_1234567890abcdefghij1234567890\n"
+        f"AWS_TEMP={aws_temp}\n"
+        f"SLACK={slack_tok}\n"
+        f"STRIPE={stripe_key}\n"
+        f"PYPI={pypi_tok}\n"
+        f"NPM={npm_tok}\n"
         "JWT=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.signature_part_xyz\n"
+        "API_TOKEN=unquoted_api_token_abc123\n"
+        'WEBHOOK_TOKEN = "quoted_webhook_token_xyz"\n'
+        "Authorization: Basic dXNlcjpzZWNyZXRwYXNzd29yZA==\n"
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQHYBF1234567890\n"
+        "-----END PGP PRIVATE KEY BLOCK-----\n"
     )
     redacted = redact_secrets(raw)
 
@@ -182,12 +196,16 @@ def test_redact_secrets_covers_db_urls_pem_env_json_and_tokens() -> None:
         "unquoted_env_secret_99",
         "json_secret_value_123",
         "json_pk_456",
-        "ASIAIOSFODNN7EXAMPLE",
-        "xoxb-1234567890-abcdef123456",
-        "sk_live_51AbCdEfGhIjKlMnOpQr",
-        "pypi-AgEIcHlwaS5vcmcCJDEyMzQ1Njc4OTA",
-        "npm_1234567890abcdefghij1234567890",
+        aws_temp,
+        slack_tok,
+        stripe_key,
+        pypi_tok,
+        npm_tok,
         "signature_part_xyz",
+        "unquoted_api_token_abc123",
+        "quoted_webhook_token_xyz",
+        "dXNlcjpzZWNyZXRwYXNzd29yZA==",
+        "lQHYBF1234567890",
     ):
         assert secret not in redacted
 
@@ -200,6 +218,7 @@ def test_redact_secrets_preserves_normal_code_and_placeholders() -> None:
         "    DB_PASSWORD=${DB_PASSWORD}\n"
         "    API_KEY=your_api_key_here\n"
         "    SECRET=None\n"
+        '    token = os.getenv("API_TOKEN")\n'
     )
     assert redact_secrets(normal_code) == normal_code
 
